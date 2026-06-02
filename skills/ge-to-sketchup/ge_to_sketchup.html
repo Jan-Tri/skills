@@ -1,0 +1,532 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Google Earth → SketchUp Camera Converter</title>
+<style>
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+  body {
+    font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif;
+    background: #1a1a2e;
+    color: #e0e0e0;
+    min-height: 100vh;
+    padding: 20px;
+  }
+  h1 {
+    text-align: center;
+    font-size: 1.4em;
+    color: #7ec8e3;
+    margin-bottom: 6px;
+  }
+  .subtitle {
+    text-align: center;
+    font-size: 0.82em;
+    color: #888;
+    margin-bottom: 24px;
+  }
+  .layout {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    gap: 16px;
+    max-width: 960px;
+    margin: 0 auto;
+  }
+  @media (max-width: 680px) { .layout { grid-template-columns: 1fr; } }
+  .card {
+    background: #16213e;
+    border: 1px solid #0f3460;
+    border-radius: 10px;
+    padding: 18px;
+  }
+  .card h2 {
+    font-size: 0.9em;
+    text-transform: uppercase;
+    letter-spacing: 0.08em;
+    color: #7ec8e3;
+    margin-bottom: 14px;
+    padding-bottom: 8px;
+    border-bottom: 1px solid #0f3460;
+  }
+  .section-label {
+    font-size: 0.72em;
+    color: #888;
+    text-transform: uppercase;
+    letter-spacing: 0.06em;
+    margin: 12px 0 6px;
+  }
+  .field-row {
+    display: flex;
+    align-items: center;
+    margin-bottom: 8px;
+    gap: 8px;
+  }
+  .field-row label {
+    font-size: 0.82em;
+    color: #aaa;
+    width: 90px;
+    flex-shrink: 0;
+  }
+  .field-row input {
+    flex: 1;
+    background: #0f3460;
+    border: 1px solid #1a4a80;
+    color: #e0e0e0;
+    padding: 5px 8px;
+    border-radius: 5px;
+    font-size: 0.85em;
+    font-family: 'Courier New', monospace;
+  }
+  .field-row input:focus { outline: none; border-color: #7ec8e3; }
+  .field-row .unit {
+    font-size: 0.78em;
+    color: #666;
+    width: 28px;
+  }
+  .hint {
+    font-size: 0.72em;
+    color: #666;
+    margin-top: 2px;
+    margin-left: 98px;
+  }
+  .convert-btn {
+    width: 100%;
+    margin-top: 16px;
+    padding: 10px;
+    background: linear-gradient(135deg, #0f3460, #533483);
+    color: #fff;
+    border: none;
+    border-radius: 7px;
+    font-size: 0.9em;
+    cursor: pointer;
+    letter-spacing: 0.04em;
+    transition: opacity 0.2s;
+  }
+  .convert-btn:hover { opacity: 0.85; }
+
+  /* Output */
+  .output-section { margin-top: 14px; }
+  .out-row {
+    display: flex;
+    align-items: baseline;
+    margin-bottom: 7px;
+    gap: 8px;
+  }
+  .out-row label {
+    font-size: 0.78em;
+    color: #888;
+    width: 72px;
+    flex-shrink: 0;
+  }
+  .out-row .val {
+    font-family: 'Courier New', monospace;
+    font-size: 0.82em;
+    color: #7ec8e3;
+    background: #0a1628;
+    border-radius: 4px;
+    padding: 3px 7px;
+    flex: 1;
+    word-break: break-all;
+  }
+  .code-block {
+    background: #0a1628;
+    border: 1px solid #0f3460;
+    border-radius: 6px;
+    padding: 12px;
+    font-family: 'Courier New', monospace;
+    font-size: 0.76em;
+    color: #c5e8b0;
+    white-space: pre;
+    overflow-x: auto;
+    margin-top: 10px;
+    line-height: 1.5;
+  }
+  .copy-btn {
+    margin-top: 7px;
+    padding: 5px 14px;
+    background: #0f3460;
+    color: #7ec8e3;
+    border: 1px solid #1a4a80;
+    border-radius: 5px;
+    font-size: 0.78em;
+    cursor: pointer;
+    float: right;
+    transition: background 0.2s;
+  }
+  .copy-btn:hover { background: #1a4a80; }
+  .copy-btn.copied { color: #7ec85a; border-color: #7ec85a; }
+  .error { color: #e05a5a; font-size: 0.82em; margin-top: 8px; }
+  .note {
+    font-size: 0.74em;
+    color: #666;
+    margin-top: 10px;
+    line-height: 1.5;
+  }
+  .tab-bar {
+    display: flex;
+    gap: 4px;
+    margin-bottom: 10px;
+  }
+  .tab {
+    padding: 4px 12px;
+    border-radius: 5px 5px 0 0;
+    font-size: 0.78em;
+    cursor: pointer;
+    border: 1px solid #0f3460;
+    border-bottom: none;
+    background: #0a1628;
+    color: #888;
+  }
+  .tab.active { background: #16213e; color: #7ec8e3; }
+  .tab-content { display: none; }
+  .tab-content.active { display: block; }
+  .math-box {
+    background: #0a1628;
+    border-radius: 6px;
+    padding: 12px;
+    font-size: 0.76em;
+    line-height: 1.7;
+    color: #aaa;
+    font-family: 'Courier New', monospace;
+  }
+  .math-box .em { color: #7ec8e3; }
+</style>
+</head>
+<body>
+
+<h1>Google Earth Placemark → SketchUp Camera</h1>
+<p class="subtitle">Converts a GE "Edit Placemark → View" snapshot into SketchUp camera vectors</p>
+
+<div class="layout">
+  <!-- INPUT CARD -->
+  <div class="card">
+    <h2>Google Earth — Edit Placemark</h2>
+
+    <div class="section-label">Placemark Position (pin location)</div>
+    <div class="field-row">
+      <label>Latitude</label>
+      <input id="pm_lat" type="text" placeholder="50°54′24.15″N" value="50°54′24.15″N">
+    </div>
+    <div class="field-row">
+      <label>Longitude</label>
+      <input id="pm_lon" type="text" placeholder="1°25′7.20″W" value="1°25′7.20″W">
+    </div>
+
+    <div class="section-label">View Tab (camera snapshot)</div>
+    <div class="field-row">
+      <label>Latitude</label>
+      <input id="v_lat" type="text" placeholder="50°54′24.41″N" value="50°54′24.41″N">
+    </div>
+    <div class="hint">Camera look-at point</div>
+    <div class="field-row">
+      <label>Longitude</label>
+      <input id="v_lon" type="text" placeholder="1°24′52.03″W" value="1°24′52.03″W">
+    </div>
+    <div class="field-row">
+      <label>Range</label>
+      <input id="range" type="number" value="490" min="0" step="1">
+      <span class="unit">m</span>
+    </div>
+    <div class="hint">Distance from camera to look-at point</div>
+    <div class="field-row">
+      <label>Heading</label>
+      <input id="heading" type="number" value="61" min="0" max="360" step="0.000001">
+      <span class="unit">°</span>
+    </div>
+    <div class="hint">0=North, 90=East (clockwise)</div>
+    <div class="field-row">
+      <label>Tilt</label>
+      <input id="tilt" type="number" value="70" min="0" max="90" step="0.000001">
+      <span class="unit">°</span>
+    </div>
+    <div class="hint">0=straight down, 90=horizontal</div>
+
+    <div class="section-label">SketchUp Model Origin (optional)</div>
+    <div class="field-row">
+      <label>Origin Lat</label>
+      <input id="orig_lat" type="text" placeholder="same as view lat">
+    </div>
+    <div class="field-row">
+      <label>Origin Lon</label>
+      <input id="orig_lon" type="text" placeholder="same as view lon">
+    </div>
+    <div class="hint">
+      Leave blank to place target at (0,0,0). Or enter the lat/lon that
+      corresponds to the SketchUp model origin so offsets are correct.
+    </div>
+
+    <div class="field-row" style="margin-top:10px">
+      <label>SU units</label>
+      <select id="su_units" style="flex:1;background:#0f3460;border:1px solid #1a4a80;color:#e0e0e0;padding:5px 8px;border-radius:5px;font-size:0.85em;">
+        <option value="1">Metres</option>
+        <option value="3.28084">Feet</option>
+        <option value="39.3701">Inches</option>
+      </select>
+    </div>
+
+    <button class="convert-btn" onclick="convert()">Convert →</button>
+    <div id="error" class="error"></div>
+  </div>
+
+  <!-- OUTPUT CARD -->
+  <div class="card">
+    <h2>SketchUp Camera Output</h2>
+
+    <div id="output-placeholder" style="color:#555;font-size:0.85em;padding:20px 0">
+      Fill in the fields on the left and click Convert.
+    </div>
+
+    <div id="output" style="display:none">
+      <div class="section-label">Camera Vectors (SketchUp units)</div>
+      <div class="out-row"><label>Eye</label><span class="val" id="out_eye">—</span></div>
+      <div class="out-row"><label>Target</label><span class="val" id="out_target">—</span></div>
+      <div class="out-row"><label>Up</label><span class="val" id="out_up">—</span></div>
+      <div class="out-row"><label>FOV</label><span class="val" id="out_fov">—</span></div>
+
+      <div class="tab-bar" style="margin-top:18px">
+        <div class="tab active" onclick="showTab('ruby')">Ruby Console</div>
+        <div class="tab" onclick="showTab('python')">Python</div>
+        <div class="tab" onclick="showTab('math')">Math</div>
+      </div>
+
+      <div id="tab-ruby" class="tab-content active">
+        <div class="code-block" id="ruby_code"></div>
+        <button class="copy-btn" onclick="copyCode('ruby_code', this)">Copy</button>
+        <div style="clear:both"></div>
+        <p class="note">
+          Paste into SketchUp → Window → Ruby Console and press Enter.
+          The active scene camera will snap to the converted view.
+        </p>
+      </div>
+
+      <div id="tab-python" class="tab-content">
+        <div class="code-block" id="py_code"></div>
+        <button class="copy-btn" onclick="copyCode('py_code', this)">Copy</button>
+        <div style="clear:both"></div>
+        <p class="note">
+          Standalone Python 3 script — prints the Ruby snippet and the raw
+          vectors. Useful for batch processing KML files.
+        </p>
+      </div>
+
+      <div id="tab-math" class="tab-content">
+        <div class="math-box" id="math_box"></div>
+      </div>
+    </div>
+  </div>
+</div>
+
+<script>
+// ── DMS parser ───────────────────────────────────────────────────────────────
+function parseDMS(s) {
+  s = s.trim()
+      .replace(/[°˚]/g, ' ')
+      .replace(/[′'ʹ]/g, ' ')
+      .replace(/[″"ʺ]/g, ' ')
+      .replace(/\s+/g, ' ')
+      .trim();
+
+  const dir = s.slice(-1).toUpperCase();
+  const sign = (dir === 'S' || dir === 'W') ? -1 : 1;
+  const num = s.replace(/[NSEW]$/i, '').trim();
+  const parts = num.split(/\s+/).map(Number);
+
+  let deg = 0;
+  if (parts.length === 1) deg = parts[0];
+  else if (parts.length === 2) deg = parts[0] + parts[1] / 60;
+  else if (parts.length >= 3) deg = parts[0] + parts[1] / 60 + parts[2] / 3600;
+  else throw new Error('Cannot parse: ' + s);
+
+  if (isNaN(deg)) throw new Error('Non-numeric value in: ' + s);
+  return sign * deg;
+}
+
+// ── Lat/lon → local ENU metres (flat-earth approx, good to ~50 km) ───────────
+function latlonToENU(lat, lon, originLat, originLon) {
+  const R = 6378137; // WGS-84 equatorial radius
+  const dLat = (lat - originLat) * Math.PI / 180;
+  const dLon = (lon - originLon) * Math.PI / 180;
+  const latMid = (lat + originLat) / 2 * Math.PI / 180;
+  const N = R * dLat;
+  const E = R * Math.cos(latMid) * dLon;
+  return { E, N };
+}
+
+function fmt(v, dp=4) { return v.toFixed(dp); }
+function fmtVec(x,y,z,dp=4) { return `[${fmt(x,dp)}, ${fmt(y,dp)}, ${fmt(z,dp)}]`; }
+
+// ── Main conversion ──────────────────────────────────────────────────────────
+function convert() {
+  const errEl = document.getElementById('error');
+  errEl.textContent = '';
+  try {
+    // --- parse inputs
+    const vLat   = parseDMS(document.getElementById('v_lat').value);
+    const vLon   = parseDMS(document.getElementById('v_lon').value);
+    const range  = parseFloat(document.getElementById('range').value);
+    const heading= parseFloat(document.getElementById('heading').value);
+    const tilt   = parseFloat(document.getElementById('tilt').value);
+    const scale  = parseFloat(document.getElementById('su_units').value);
+
+    if (isNaN(range)||isNaN(heading)||isNaN(tilt)) throw new Error('Range, Heading and Tilt must be numbers.');
+    if (range <= 0) throw new Error('Range must be > 0.');
+    if (tilt < 0 || tilt > 90) throw new Error('Tilt must be 0–90°.');
+
+    // origin for SketchUp coordinate system
+    let oLatRaw = document.getElementById('orig_lat').value.trim();
+    let oLonRaw = document.getElementById('orig_lon').value.trim();
+    const originLat = oLatRaw ? parseDMS(oLatRaw) : vLat;
+    const originLon = oLonRaw ? parseDMS(oLonRaw) : vLon;
+
+    // --- target (look-at point) offset from origin
+    const tENU = latlonToENU(vLat, vLon, originLat, originLon);
+    const tx = tENU.E * scale;
+    const ty = tENU.N * scale;
+    const tz = 0; // altitude not modelled here
+
+    // --- trig
+    const hr = heading * Math.PI / 180;
+    const tr = tilt    * Math.PI / 180;
+    const r  = range * scale;
+
+    // camera eye offset from target in ENU
+    const dE = -r * Math.sin(tr) * Math.sin(hr);
+    const dN = -r * Math.sin(tr) * Math.cos(hr);
+    const dU =  r * Math.cos(tr);
+
+    // eye in model space (SketchUp: X=E, Y=N, Z=U)
+    const ex = tx + dE;
+    const ey = ty + dN;
+    const ez = tz + dU;
+
+    // up vector
+    const ux = Math.cos(tr) * Math.sin(hr);
+    const uy = Math.cos(tr) * Math.cos(hr);
+    const uz = Math.sin(tr);
+
+    // FOV — GE default is ~60°; no exact KML mapping, but 60° is a good match
+    const fov = 60;
+
+    // --- display
+    const unitLabel = ['m','ft','in'][[1,3.28084,39.3701].indexOf(scale)] || 'units';
+    document.getElementById('out_eye').textContent    = fmtVec(ex,ey,ez);
+    document.getElementById('out_target').textContent = fmtVec(tx,ty,tz);
+    document.getElementById('out_up').textContent     = fmtVec(ux,uy,uz);
+    document.getElementById('out_fov').textContent    = `${fov}° (GE default — adjust if needed)`;
+
+    // --- Ruby snippet
+    const rubyFov = fov;
+    const ruby = `# Google Earth → SketchUp camera
+# Heading ${heading}°  Tilt ${tilt}°  Range ${range} m
+eye    = Geom::Point3d.new(${fmt(ex,6)}, ${fmt(ey,6)}, ${fmt(ez,6)})
+target = Geom::Point3d.new(${fmt(tx,6)}, ${fmt(ty,6)}, ${fmt(tz,6)})
+up     = Geom::Vector3d.new(${fmt(ux,6)}, ${fmt(uy,6)}, ${fmt(uz,6)})
+
+cam = Sketchup::Camera.new(eye, target, up)
+cam.fov = ${rubyFov}
+Sketchup.active_model.active_view.camera = cam
+Sketchup.active_model.active_view.invalidate`;
+    document.getElementById('ruby_code').textContent = ruby;
+
+    // --- Python snippet
+    const py = `#!/usr/bin/env python3
+"""Google Earth Placemark → SketchUp Camera converter."""
+import math
+
+# ── Inputs (from GE Edit Placemark → View tab) ──
+view_lat  = ${fmt(vLat,8)}   # look-at latitude  (decimal degrees)
+view_lon  = ${fmt(vLon,8)}   # look-at longitude (decimal degrees)
+range_m   = ${range}          # metres
+heading   = ${heading}        # degrees, 0=North clockwise
+tilt      = ${tilt}           # degrees, 0=nadir 90=horizontal
+scale     = ${scale}          # 1=metres, 3.28084=feet, 39.3701=inches
+
+origin_lat = ${fmt(originLat,8)}
+origin_lon = ${fmt(originLon,8)}
+
+# ── Flat-earth lat/lon → local ENU ──
+R = 6_378_137.0
+def latlon_to_enu(lat, lon, olat, olon):
+    dlat = math.radians(lat - olat)
+    dlon = math.radians(lon - olon)
+    lat_mid = math.radians((lat + olat) / 2)
+    return R * math.cos(lat_mid) * dlon * scale, R * dlat * scale
+
+tx, ty = latlon_to_enu(view_lat, view_lon, origin_lat, origin_lon)
+tz = 0.0
+
+hr = math.radians(heading)
+tr = math.radians(tilt)
+r  = range_m * scale
+
+dx = -r * math.sin(tr) * math.sin(hr)
+dy = -r * math.sin(tr) * math.cos(hr)
+dz =  r * math.cos(tr)
+
+eye    = (tx + dx, ty + dy, tz + dz)
+target = (tx, ty, tz)
+up     = (math.cos(tr)*math.sin(hr), math.cos(tr)*math.cos(hr), math.sin(tr))
+
+print(f"eye    = {tuple(round(v,4) for v in eye)}")
+print(f"target = {tuple(round(v,4) for v in target)}")
+print(f"up     = {tuple(round(v,4) for v in up)}")
+print()
+print("# SketchUp Ruby Console snippet:")
+print(f"eye    = Geom::Point3d.new{eye[0]:.6f}, {eye[1]:.6f}, {eye[2]:.6f})")
+print(f"target = Geom::Point3d.new({target[0]:.6f}, {target[1]:.6f}, {target[2]:.6f})")
+print(f"up     = Geom::Vector3d.new({up[0]:.6f}, {up[1]:.6f}, {up[2]:.6f})")`;
+    document.getElementById('py_code').textContent = py;
+
+    // --- Math explanation
+    document.getElementById('math_box').innerHTML =
+`<span class="em">GE Look-at point (view lat/lon)  →  SketchUp target</span>
+  target = [${fmt(tx,3)}, ${fmt(ty,3)}, ${fmt(tz,3)}] ${unitLabel}
+
+<span class="em">Camera eye — spherical offset from target</span>
+  heading = ${heading}°  →  ${fmt(hr,6)} rad
+  tilt    = ${tilt}°   →  ${fmt(tr,6)} rad
+  range   = ${range} m × ${scale} = ${fmt(r,3)} ${unitLabel}
+
+  ΔE (East)  = −range·sin(tilt)·sin(heading) = ${fmt(dE,4)}
+  ΔN (North) = −range·sin(tilt)·cos(heading) = ${fmt(dN,4)}
+  ΔU (Up)    =  range·cos(tilt)              = ${fmt(dU,4)}
+
+  eye = target + [ΔE, ΔN, ΔU]
+      = [${fmt(ex,4)}, ${fmt(ey,4)}, ${fmt(ez,4)}]
+
+<span class="em">Camera up-vector  (perpendicular to view, in vertical plane)</span>
+  up = [cos(tilt)·sin(heading), cos(tilt)·cos(heading), sin(tilt)]
+     = [${fmt(ux,4)}, ${fmt(uy,4)}, ${fmt(uz,4)}]
+
+<span class="em">SketchUp axes</span>
+  X = East   Y = North   Z = Up  (right-hand, Z-up)`;
+
+    document.getElementById('output-placeholder').style.display = 'none';
+    document.getElementById('output').style.display = 'block';
+
+  } catch(e) {
+    errEl.textContent = '⚠ ' + e.message;
+  }
+}
+
+function showTab(name) {
+  document.querySelectorAll('.tab').forEach(t => t.classList.remove('active'));
+  document.querySelectorAll('.tab-content').forEach(t => t.classList.remove('active'));
+  document.querySelector(`[onclick="showTab('${name}')"]`).classList.add('active');
+  document.getElementById('tab-' + name).classList.add('active');
+}
+
+function copyCode(id, btn) {
+  const text = document.getElementById(id).textContent;
+  navigator.clipboard.writeText(text).then(() => {
+    btn.textContent = 'Copied ✓';
+    btn.classList.add('copied');
+    setTimeout(() => { btn.textContent = 'Copy'; btn.classList.remove('copied'); }, 2000);
+  });
+}
+
+// auto-convert on load with example values
+window.addEventListener('load', convert);
+</script>
+</body>
+</html>
